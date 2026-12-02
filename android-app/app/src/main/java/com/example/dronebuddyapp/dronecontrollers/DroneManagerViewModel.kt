@@ -2,13 +2,9 @@ package com.example.dronebuddyapp.dronecontrollers
 
 import android.content.Context
 import androidx.lifecycle.LiveData
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.asLiveData
-import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -17,6 +13,7 @@ import com.example.dronebuddyapp.audio.SpeechPlayer
 import com.example.dronebuddyapp.bridge.BridgeMessage
 import com.example.dronebuddyapp.bridge.BridgeServer
 import com.example.dronebuddyapp.logcontent.LogItem
+import dji.sdk.keyvalue.value.flightcontroller.CompassCalibrationState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -28,11 +25,32 @@ class DroneManagerViewModel(
 
     val droneManager = DroneManager(appContext)
 
+    // A bunch of important drone information that is automatically gathered and dumped into this viewmodel
     val droneAppConnectionStatus: LiveData<Boolean> =
         droneManager.droneConnectionControl.appRegisterStatus.asLiveData()
 
     val droneConnectionStatus: LiveData<Boolean> =
         droneManager.droneConnectionControl.droneConnectionStatus.asLiveData()
+
+    val droneInAirStatus : LiveData<Boolean> =
+        droneManager.droneFlightKeys.droneInAirStatus.asLiveData()
+    val droneBatteryStatus : LiveData<Int> =
+        droneManager.droneFlightKeys.droneBatteryStatus.asLiveData()
+    val droneSpeedStatus : LiveData<Double> =
+        droneManager.droneFlightKeys.droneSpeedStatus.asLiveData()
+    val droneAltitudeStatus : LiveData<Double> =
+        droneManager.droneFlightKeys.droneAltitudeStatus.asLiveData()
+    val droneCompassCalibrationStatus : LiveData<String> =
+        droneManager.droneFlightKeys.droneCalibrationStatus.asLiveData()
+    val droneCompassCalibrationStatusEnum : LiveData<CompassCalibrationState> =
+        droneManager.droneFlightKeys.droneCalibrationStatusEnum.asLiveData()
+    private var initializersRan = false
+
+    // Put all things that need an initializer into this function
+    private fun initializers() {
+        droneManager.droneFlightKeys.initializer()
+    }
+
 
     // Bridge to the Python side (see BRIDGE_INTEGRATION.md). The laptop connects to
     // this phone on BRIDGE_PORT; the bridge passes its commands to commandHandler,
@@ -98,6 +116,10 @@ class DroneManagerViewModel(
     private var droneFeedsRunning = false
     private var virtualStickOn = false
 
+    // Please use me instead of the virtualStickOn Variable! This is so UI can be dynamically updated
+    // You need to set the below variable inside of the DjiVirtualStickController.kt file
+    val virtualStickEnableStatus: LiveData<Boolean> = droneManager.virtualStick.virtualStickEnabledStatus.asLiveData()
+
     private val bridgeServer = BridgeServer(
         port = BRIDGE_PORT,
         handler = bridgeHandler,
@@ -118,6 +140,38 @@ class DroneManagerViewModel(
                 if (connected) startDroneFeeds() else stopDroneFeeds()
                 updateVirtualStick()
             }
+
+
+        }
+
+        // Handle Initializing Initializers based on when the drone is connected
+        viewModelScope.launch {
+            droneManager.droneConnectionControl.droneConnectionStatus.collect { registered ->
+                if (registered && !initializersRan) {
+                    LogItem.addLog(
+                        "Drone ViewModel",
+                        "Drone Connected, Running Initializers",
+                        LogItem.Status.INFO
+                    )
+                    initializers()
+                    LogItem.addLog(
+                        "Drone ViewModel",
+                        "Drone Connected, Initializers Complete",
+                        LogItem.Status.INFO
+                    )
+                    initializersRan = true
+                }
+                else if (!registered && initializersRan) {
+                    LogItem.addLog("Drone ViewModel", "Drone Disconnected, Marking Initializers as Not Ran!", LogItem.Status.WARNING)
+                    initializersRan = false
+                }
+                else if(registered && initializersRan) {
+                    LogItem.addLog("Drone ViewModel", "Drone Connected, but already Initialized?", LogItem.Status.ERROR)
+                }
+                else {
+                    LogItem.addLog("Drone ViewModel", "Drone Disconnected, but already Uninitialized? (Ignore if app just opened)", LogItem.Status.ERROR)
+                }
+            }   
         }
     }
 
