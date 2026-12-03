@@ -2,11 +2,13 @@ package com.example.dronebuddyapp.bridge
 
 import android.util.Log
 import org.java_websocket.WebSocket
+import org.java_websocket.WebSocketImpl
 import org.java_websocket.exceptions.WebsocketNotConnectedException
 import org.java_websocket.handshake.ClientHandshake
 import org.java_websocket.server.WebSocketServer
 import org.json.JSONObject
 import java.net.InetSocketAddress
+import java.nio.channels.SocketChannel
 import java.util.Timer
 import java.util.TimerTask
 import kotlin.concurrent.thread
@@ -71,6 +73,8 @@ class BridgeServer(
 
     companion object {
         private const val TAG = "BridgeServer"
+        // About two 640-px JPEG frames
+        private const val SEND_BUFFER_BYTES = 64 * 1024
     }
 
     @Volatile private var lastMessageAtMs: Long = 0L
@@ -80,6 +84,14 @@ class BridgeServer(
 
     override fun onOpen(conn: WebSocket, handshake: ClientHandshake) {
         Log.i(TAG, "client connected: ${conn.remoteSocketAddress}")
+        // A small OS send buffer, so a slow link shows up in hasBufferedData() (and
+        // sendVideoFrame drops frames) straight away, instead of the OS quietly
+        // queueing megabytes of video that would reach the laptop seconds late.
+        try {
+            ((conn as? WebSocketImpl)?.channel as? SocketChannel)?.socket()?.sendBufferSize = SEND_BUFFER_BYTES
+        } catch (e: Exception) {
+            Log.w(TAG, "couldn't shrink the send buffer: ${e.message}")
+        }
         activeClient = conn
         lastMessageAtMs = System.currentTimeMillis()
         linkLostReported = false
@@ -226,12 +238,26 @@ class BridgeServer(
      * cost ~33% more bandwidth for no benefit on a link this latency-sensitive.
      */
     fun sendVideoFrame(jpegBytes: ByteArray) {
+        val client = activeClient ?: return
+        // If the last frame (or anything else) is still waiting to go out, the link
+        // isn't keeping up: drop this frame rather than queue it. Queued frames only
+        // arrive later and later, and the queue grows without limit.
+        if (client.hasBufferedData()) {
+            droppedVideoFrames++
+            if (droppedVideoFrames % 50 == 0L) {
+                Log.w(TAG, "link too slow for video: $droppedVideoFrames frames dropped so far")
+            }
+            return
+        }
         try {
-            activeClient?.send(jpegBytes)
+            client.send(jpegBytes)
         } catch (e: WebsocketNotConnectedException) {
             Log.d(TAG, "client gone, dropping video frame")
         }
     }
+
+    @Volatile var droppedVideoFrames = 0L
+        private set
 
     fun shutdownServer() {
         watchdogTimer.cancel()

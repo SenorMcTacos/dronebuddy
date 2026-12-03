@@ -201,3 +201,19 @@ def test_wait_for_frame_without_timeout_checks_once():
     from app.main import wait_for_frame
 
     assert wait_for_frame(LateFrameDrone(1), 0.0, sleep=lambda s: None) is None
+
+
+def _stats(**overrides):
+    stats = {"connected": True, "frames": 40, "seconds": 4.0, "fps": 10.0, "avg_kb": 60.0,
+             "largest_kb": 80.0, "width": 640, "height": 360, "longest_gap_s": 0.2,
+             "last_frame_age_s": 1.2}
+    stats.update(overrides)
+    return stats
+
+
+def test_video_lost_message_names_the_likely_cause():
+    from app.main import describe_video_stats
+
+    assert "connection to the phone closed" in describe_video_stats(_stats(connected=False))
+    assert "too slow" in describe_video_stats(_stats(fps=1.5, longest_gap_s=1.8))
+    assert "stopped sending" in describe_video_stats(_stats())

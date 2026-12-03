@@ -104,6 +104,7 @@ list. The main ones:
 | `MAX_FORWARD_SPEED` | `0.3` | Fraction of the drone's top speed (kept low on purpose) |
 | `LOST_PERSON_LAND_TIMEOUT_S` | `5.0` | Land after losing the user this long |
 | `MIN_BATTERY_PERCENT` | `20` | Land at this battery level |
+| `VIDEO_TIMEOUT_S` | `1.0` | End the session if the drone's video stops for this long. Raise it (e.g. `3`) on a slow link |
 
 ## More docs
 

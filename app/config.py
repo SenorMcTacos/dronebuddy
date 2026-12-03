@@ -31,6 +31,8 @@ class Config:
     connection_loss_timeout_s: float = _float_env("CONNECTION_LOSS_TIMEOUT_S", 3.0)
     lost_person_timeout_s: float = _float_env("LOST_PERSON_TIMEOUT_S", 2.0)
     lost_person_land_timeout_s: float = _float_env("LOST_PERSON_LAND_TIMEOUT_S", 5.0)
+    # --drone dji: end the session if no new video frame arrives for this long
+    video_timeout_s: float = _float_env("VIDEO_TIMEOUT_S", 1.0)
 
 
 def load_config() -> Config:

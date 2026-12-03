@@ -58,7 +58,7 @@ def build_drone(platform: str, source=None) -> DroneController:
     if platform == "dji":
         from app.drone.dji_controller import DJIController
 
-        return DJIController(config.bridge_host, config.bridge_port)
+        return DJIController(config.bridge_host, config.bridge_port, max_frame_age_s=config.video_timeout_s)
     raise ValueError(f"unknown drone platform: {platform!r}")
 
 
@@ -99,9 +99,11 @@ def run(platform: str, source=None, muted=False, voice_script=None):
                 if platform != "dji":
                     logger.warning("no frame available from %s", platform)
                 elif got_first_frame:
+                    stats = drone.video_stats()
                     logger.error("video from the drone stopped - ending the session so the phone "
                                  "hovers the drone and hands it back to the controller")
-                    session_log.log("video_lost")
+                    logger.error("video so far: %s", describe_video_stats(stats))
+                    session_log.log("video_lost", **stats)
                     audio.say("Video lost", Priority.URGENT)
                 else:
                     logger.error("no video from the DJI bridge after %.0fs - is the aircraft connected "
@@ -209,6 +211,20 @@ def build_mic(platform, drone, voice_script):
     if platform == "dji":
         return MicInput(drone)
     return None
+
+
+def describe_video_stats(stats) -> str:
+    """One line saying why the video stopped, for the log."""
+    line = (f"{stats['frames']} frames in {stats['seconds']:.1f}s ({stats['fps']:.1f} fps), "
+            f"about {stats['avg_kb']:.0f} KB each (largest {stats['largest_kb']:.0f} KB, "
+            f"{stats['width']}x{stats['height']}), longest gap {stats['longest_gap_s']:.1f}s, "
+            f"last frame {stats['last_frame_age_s']:.1f}s ago")
+    if not stats["connected"]:
+        return line + ". The connection to the phone closed: check the phone app is still running."
+    if stats["fps"] < 5:
+        return line + (". Frames are arriving slowly: the link is probably too slow (same Wi-Fi "
+                       "instead of a VPN helps), or raise VIDEO_TIMEOUT_S.")
+    return line + ". The phone stopped sending frames: check its Logs screen and camera."
 
 
 def wait_for_frame(drone: DroneController, timeout_s: float, clock=time.monotonic, sleep=time.sleep):

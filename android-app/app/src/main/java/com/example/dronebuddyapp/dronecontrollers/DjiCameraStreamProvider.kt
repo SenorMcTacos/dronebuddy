@@ -42,7 +42,18 @@ class DjiCameraStreamProvider {
 
     @Volatile private var listener: ICameraStreamManager.CameraFrameListener? = null
 
-    fun startListening(minIntervalMs: Long = 100L, jpegQuality: Int = 70, onFrame: (ByteArray) -> Unit) {
+    /**
+     * maxWidthPx: frames wider than this are scaled down before JPEG encoding. The
+     * laptop's detection model works at 640 px anyway, and a full-resolution feed
+     * at 10 fps is more than a phone-to-laptop link (especially over a VPN such as
+     * Tailscale) reliably carries, which shows up on the laptop as "Video lost".
+     */
+    fun startListening(
+        minIntervalMs: Long = 100L,
+        jpegQuality: Int = 70,
+        maxWidthPx: Int = 640,
+        onFrame: (ByteArray) -> Unit,
+    ) {
         stopListening()
         var lastProcessedAtMs = 0L
         val frameListener = ICameraStreamManager.CameraFrameListener { data, offset, length, width, height, format ->
@@ -52,8 +63,14 @@ class DjiCameraStreamProvider {
             }
             lastProcessedAtMs = now
 
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(data, offset, length))
+            val fullSize = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            fullSize.copyPixelsFromBuffer(ByteBuffer.wrap(data, offset, length))
+            val bitmap = if (width > maxWidthPx) {
+                Bitmap.createScaledBitmap(fullSize, maxWidthPx, height * maxWidthPx / width, true)
+                    .also { fullSize.recycle() }
+            } else {
+                fullSize
+            }
             val out = ByteArrayOutputStream()
             bitmap.compress(Bitmap.CompressFormat.JPEG, jpegQuality, out)
             bitmap.recycle()
