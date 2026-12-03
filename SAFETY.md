@@ -16,7 +16,7 @@ output directly; every command passes through
 | Stale AI command | No command issued within `STALE_COMMAND_TIMEOUT_S` (default 1.0s) | `HOVER` |
 | Lost person | No `note_person_visible(True)` within `LOST_PERSON_TIMEOUT_S` (default 2.0s) | `HOVER` |
 | Lost person, longer | No `note_person_visible(True)` within `LOST_PERSON_LAND_TIMEOUT_S` (default 5.0s) | `LAND` |
-| Frozen video (DJI) | No new frame from the phone for 1s (`MAX_FRAME_AGE_S` in `dji_controller.py`), once video has started | `main.py` says "Video lost" and ends the session; the phone app then hovers the drone and hands the sticks back to the controller. Without this, the last frame would be reused and the drone would keep following where the user was. At startup `main.py` waits up to 10s for the first frame instead |
+| Frozen video (DJI) | No new frame from the phone for `VIDEO_TIMEOUT_S` (default 1.0s), once video has started. The log then says how the video had been arriving (frame rate, size, longest gap) and the likely cause | `main.py` says "Video lost" and ends the session; the phone app then hovers the drone and hands the sticks back to the controller. Without this, the last frame would be reused and the drone would keep following where the user was. At startup `main.py` waits up to 10s for the first frame instead |
 | Invalid command | `MovementCommand` contains `NaN`/`Infinity` on any axis | Rejected, `HOVER` |
 | Command output limits | Any axis outside `[-1.0, 1.0]` | Clamped in `MovementCommand.clamped()` before being sent |
 

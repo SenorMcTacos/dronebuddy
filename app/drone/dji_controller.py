@@ -59,6 +59,7 @@ class DJIController(DroneController):
         self._pending_acks: dict = {}
         self._latest_frame: Optional[np.ndarray] = None
         self._latest_frame_at: Optional[float] = None  # time.monotonic() when it arrived
+        self._reset_video_stats()
         self._message_handlers: dict = {}  # message type -> handlers, for messages other parts of the app own
 
     def connect(self) -> None:
@@ -134,9 +135,17 @@ class DJIController(DroneController):
         if frame is None:
             logger.warning("failed to decode video frame from bridge, ignoring")
             return
+        now = time.monotonic()
         with self._lock:
+            if self._latest_frame_at is not None:
+                self._longest_frame_gap_s = max(self._longest_frame_gap_s, now - self._latest_frame_at)
+            else:
+                self._first_frame_at = now
             self._latest_frame = frame
-            self._latest_frame_at = time.monotonic()
+            self._latest_frame_at = now
+            self._frames_received += 1
+            self._frame_bytes_received += len(jpeg_bytes)
+            self._largest_frame_bytes = max(self._largest_frame_bytes, len(jpeg_bytes))
 
     def _handle_message(self, msg: dict) -> None:
         msg_type = msg.get("type")
@@ -243,6 +252,34 @@ class DJIController(DroneController):
             self._connected = False
             self._latest_frame = None
             self._latest_frame_at = None
+            self._reset_video_stats()
+
+    def _reset_video_stats(self) -> None:
+        self._first_frame_at: Optional[float] = None
+        self._frames_received = 0
+        self._frame_bytes_received = 0
+        self._largest_frame_bytes = 0
+        self._longest_frame_gap_s = 0.0
+
+    def video_stats(self) -> dict:
+        """How the video from the phone has been arriving, for working out why it stopped."""
+        now = time.monotonic()
+        with self._lock:
+            frames = self._frames_received
+            seconds = (self._latest_frame_at - self._first_frame_at) if frames > 1 else 0.0
+            height, width = self._latest_frame.shape[:2] if self._latest_frame is not None else (0, 0)
+            return {
+                "connected": self._connected,
+                "frames": frames,
+                "seconds": round(seconds, 2),
+                "fps": round((frames - 1) / seconds, 2) if seconds > 0 else 0.0,
+                "avg_kb": round(self._frame_bytes_received / frames / 1024, 1) if frames else 0.0,
+                "largest_kb": round(self._largest_frame_bytes / 1024, 1),
+                "width": width,
+                "height": height,
+                "longest_gap_s": round(self._longest_frame_gap_s, 2),
+                "last_frame_age_s": round(now - self._latest_frame_at, 2) if self._latest_frame_at else 0.0,
+            }
 
     def takeoff(self) -> None:
         ack = self._send_and_await_ack({"type": "takeoff"})

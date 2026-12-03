@@ -375,3 +375,25 @@ def test_get_video_frame_returns_none_once_the_feed_stalls(bridge):
         _wait_until(lambda: d.get_video_frame() is not None)
     finally:
         d.disconnect()
+
+
+def test_video_stats_describe_how_frames_arrived(bridge):
+    d = DJIController("127.0.0.1", bridge.port)
+    d.connect()
+    try:
+        ok, encoded = cv2.imencode(".jpg", np.zeros((48, 64, 3), dtype=np.uint8))
+        assert ok
+        for _ in range(3):
+            bridge.push_video_frame(encoded.tobytes())
+            time.sleep(0.1)
+        _wait_until(lambda: d.video_stats()["frames"] == 3)
+
+        stats = d.video_stats()
+        assert stats["connected"] is True
+        assert (stats["width"], stats["height"]) == (64, 48)
+        assert stats["fps"] > 0
+        assert stats["longest_gap_s"] >= 0.05
+        assert stats["avg_kb"] > 0
+    finally:
+        d.disconnect()
+    assert d.video_stats()["frames"] == 0
