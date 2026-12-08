@@ -201,6 +201,44 @@ class VoiceCommandParserTest {
 
     // Contract names must match Python exactly 
 
+    @Test fun jeremysOutdoorTestPhrases() {
+        assertCommand("where is person", CommandType.WHERE_IS, "person")
+        assertCommand("where is people", CommandType.WHERE_IS, "person")
+        assertCommand("where is the nearest person", CommandType.WHERE_IS, "person")
+    }
+
+    @Test fun askingIfAnyoneIsAround() {
+        assertCommand("is anyone around", CommandType.WHERE_IS, "person")
+        assertCommand("is there anyone here", CommandType.WHERE_IS, "person")
+        assertCommand("is there anybody near me", CommandType.WHERE_IS, "person")
+        assertCommand("Is someone in front of me?", CommandType.WHERE_IS, "person")
+        assertCommand("anyone around", CommandType.WHERE_IS, "person")
+        assertCommand("are there people around", CommandType.WHERE_IS, "person")
+        assertCommand("are there any people", CommandType.WHERE_IS, "person")
+        assertCommand("who is around me", CommandType.WHERE_IS, "person")
+        assertCommand("Who's in front of me", CommandType.WHERE_IS, "person")
+        assertCommand("how many people are there", CommandType.WHERE_IS, "person")
+        assertCommand("is somebody there", CommandType.WHERE_IS, "person")
+        assertCommand("where is everyone", CommandType.WHERE_IS, "person")
+        assertCommand("where are the kids", CommandType.WHERE_IS, "person")
+    }
+
+    @Test fun placeWordsAtTheEndAreIgnored() {
+        assertCommand("is there a person around", CommandType.WHERE_IS, "person")
+        assertCommand("where are the people around me", CommandType.WHERE_IS, "person")
+        assertCommand("is there a chair near me", CommandType.WHERE_IS, "chair")
+        assertCommand("where is the stop sign over there", CommandType.WHERE_IS, "stop sign")
+        assertCommand("find the chair for me", CommandType.WHERE_IS, "chair")
+        assertCommand("are there any cars nearby", CommandType.WHERE_IS, "car")
+    }
+
+    @Test fun questionsWithoutAPersonStayIgnored() {
+        assertNotACommand("how are you")
+        assertNotACommand("is it raining")
+        assertNotACommand("are we there yet")
+        assertNotACommand("any news")
+    }
+
     @Test fun commandNamesMatchPythonContract() {
         assertEquals(
             listOf("START_SESSION", "STOP_SESSION", "WHERE_IS", "REPEAT", "LOUDER", "QUIETER"),

@@ -35,10 +35,11 @@ class ObjectLocator:
         user: the user's Detection, or None if they're not in view."""
         now = self.clock()
         objects = [d for d in detections if d.label != PERSON_LABEL]
+        other_people = [d for d in detections if d.label == PERSON_LABEL and d is not user]
 
         ## Remember the nearest of each kind (lowest bottom edge), described the way an
         ## alert would describe it, for find()
-        for detection in sorted(objects, key=lambda d: d.box[3]):
+        for detection in sorted(objects + other_people, key=lambda d: d.box[3]):
             self.last_seen[detection.label] = (now, describe_object(detection.box, user, frame_width, frame_height),
                                                pan_of_box(detection.box, frame_width))
 

@@ -152,18 +152,22 @@ class PushToTalkFragment : Fragment() {
                 val sent = droneManagerViewModels.sendVoiceCommand(command.toBridgeMessage())
                 val what = command.type.name + (command.argument?.let { " $it" } ?: "")
                 showHeard(command.heardText, if (sent) "Sent: $what" else "Not sent (laptop not connected): $what")
+                if (!sent) droneManagerViewModels.speakOnPhone("Laptop not connected")
             }
             is VoiceCommandParser.Result.UnsupportedObject -> {
                 showHeard(heard, "Can't look for \"${result.spokenObject}\"")
                 LogItem.addLog(TAG, "Heard \"$heard\": YOLO can't detect ${result.spokenObject}", LogItem.Status.WARNING)
+                droneManagerViewModels.speakOnPhone("I can't look for ${result.spokenObject}")
             }
             is VoiceCommandParser.Result.LowConfidence -> {
                 showHeard(heard, "Not sure what was said, try again")
                 LogItem.addLog(TAG, "Dropped unsure result \"$heard\" (${result.confidence})", LogItem.Status.INFO)
+                droneManagerViewModels.speakOnPhone("Sorry, I didn't catch that")
             }
             VoiceCommandParser.Result.NotACommand -> {
                 showHeard(heard, "Not one of the commands")
                 LogItem.addLog(TAG, "Heard \"$heard\": not a command", LogItem.Status.INFO)
+                droneManagerViewModels.speakOnPhone("Sorry, I didn't catch that")
             }
         }
     }

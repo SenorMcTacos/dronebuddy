@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.dronebuddyapp.audio.SpeechPlayer
 import com.example.dronebuddyapp.bridge.BridgeMessage
 import com.example.dronebuddyapp.bridge.BridgeServer
+import com.example.dronebuddyapp.bridge.SpeechPriority
 import com.example.dronebuddyapp.logcontent.LogItem
 import dji.sdk.keyvalue.value.flightcontroller.CompassCalibrationState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -240,6 +241,9 @@ class DroneManagerViewModel(
     // Push to talk screen (PushToTalkFragment)
     // Stop the phone talking so the mic hears the user
     fun stopSpeaking() = speechPlayer.stopSpeaking()
+
+    fun speakOnPhone(text: String) =
+        speechPlayer.speak(BridgeMessage.Say(text, SpeechPriority.URGENT, pan = 0f, volume = 1f))
 
     // Send a voice command to Python; false if the laptop isn't connected
     fun sendVoiceCommand(command: BridgeMessage.VoiceCommand): Boolean {
