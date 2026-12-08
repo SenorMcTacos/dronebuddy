@@ -193,6 +193,32 @@ class ObjectLocatorTests(unittest.TestCase):
 
         self.assertEqual(locator.find("car"), "Car ahead")
 
+    def test_find_knows_other_people_but_does_not_announce_them(self):
+        locator = ObjectLocator(clock=FakeClock())
+
+        someone_ahead = Detection("person", (640, 100, 700, 300), 2)
+        result = locator.locate([USER, someone_ahead], USER, FRAME_W, FRAME_H)
+
+        self.assertEqual(result, [])
+        self.assertEqual(locator.find("person"), "Person ahead")
+
+    def test_find_remembers_the_nearest_other_person(self):
+        locator = ObjectLocator(clock=FakeClock())
+
+        far_person_ahead = Detection("person", (640, 100, 700, 300), 2)
+        near_person_left = Detection("person", (0, 300, 120, 600), 3)
+        locator.locate([USER, far_person_ahead, near_person_left], USER, FRAME_W, FRAME_H)
+
+        self.assertEqual(locator.find("person"), "Person on your left")
+        self.assertLess(locator.pan_of("person"), 0)
+
+    def test_find_does_not_count_the_user_as_a_person(self):
+        locator = ObjectLocator(clock=FakeClock())
+
+        locator.locate([USER], USER, FRAME_W, FRAME_H)
+
+        self.assertEqual(locator.find("person"), "I don't see a person")
+
 
 class UserSelectionTests(unittest.TestCase):
     def test_user_is_person_at_bottom_middle(self):

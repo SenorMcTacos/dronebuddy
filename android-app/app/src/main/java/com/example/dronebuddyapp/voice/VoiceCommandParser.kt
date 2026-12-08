@@ -53,7 +53,19 @@ object VoiceCommandParser {
     // How a WHERE_IS starts; the object name comes after. Longest first.
     private val WHERE_IS_PREFIXES = listOf(
         "can you find", "help me find", "where did i put", "is there a", "is there an",
-        "where is", "where are", "look for", "search for", "find", "locate",
+        "is there", "are there", "where is", "where are", "look for", "search for", "find", "locate",
+    )
+
+    private val TRAILING_WORDS = listOf(
+        "for me", "around me", "near me", "next to me", "in front of me", "behind me",
+        "around", "nearby", "near", "here", "over there", "out there", "there", "right now",
+    )
+
+    private val PERSON_WORDS = setOf(
+        "anyone", "anybody", "someone", "somebody", "everyone", "everybody", "people", "person",
+    )
+    private val PERSON_QUESTION_STARTS = setOf(
+        "is", "are", "any", "anyone", "anybody", "someone", "somebody", "how",
     )
 
     // Ignored words: "stop please" -> "stop"
@@ -104,6 +116,9 @@ object VoiceCommandParser {
         "doughnut" to "donut",
         "people" to "person", "someone" to "person", "somebody" to "person",
         "anyone" to "person", "anybody" to "person", "man" to "person", "woman" to "person",
+        "everyone" to "person", "everybody" to "person", "men" to "person", "women" to "person",
+        "guy" to "person", "kid" to "person", "child" to "person", "children" to "person",
+        "boy" to "person", "girl" to "person",
         "puppy" to "dog", "kitten" to "cat",
         "seat" to "chair", "stool" to "chair",
         "toilet seat" to "toilet",
@@ -123,7 +138,7 @@ object VoiceCommandParser {
         if (text.isEmpty()) return Result.NotACommand
 
         // 1. WHERE_IS first, so "where is the stop sign" is a search, not STOP.
-        val whereIs = matchWhereIs(text, heardText, score)
+        val whereIs = matchPersonQuestion(text, heardText, score) ?: matchWhereIs(text, heardText, score)
 
         // 2. Otherwise one of the short commands, as the whole utterance.
         val short = whereIs ?: matchShortCommand(text)?.let {
@@ -174,9 +189,7 @@ object VoiceCommandParser {
 
     private fun matchWhereIs(text: String, heardText: String, score: Float): Result? {
         val prefix = WHERE_IS_PREFIXES.firstOrNull { text == it || text.startsWith("$it ") } ?: return null
-        var rest = text.removePrefix(prefix).trim()
-        // "where is my cup please", "find the chair for me"
-        rest = rest.removeSuffix(" for me").trim()
+        val rest = removeTrailingWords(text.removePrefix(prefix).trim())
         if (rest.isEmpty() || rest.split(" ").all { it in ARTICLE_WORDS }) return null // just "find"
 
         val label = toYoloClass(rest)
@@ -184,6 +197,23 @@ object VoiceCommandParser {
             Result.Recognized(VoiceCommand(CommandType.WHERE_IS, label, heardText, score))
         } else {
             Result.UnsupportedObject(rest.split(" ").filter { it !in ARTICLE_WORDS }.joinToString(" "), heardText)
+        }
+    }
+
+    private fun matchPersonQuestion(text: String, heardText: String, score: Float): Result? {
+        val words = text.split(" ")
+        val first = words.first()
+        val asksForPerson = first == "who" || first == "whos" ||
+            (first in PERSON_QUESTION_STARTS && words.any { it in PERSON_WORDS })
+        if (!asksForPerson) return null
+        return Result.Recognized(VoiceCommand(CommandType.WHERE_IS, "person", heardText, score))
+    }
+
+    private fun removeTrailingWords(text: String): String {
+        var rest = text
+        while (true) {
+            val ending = TRAILING_WORDS.firstOrNull { rest.endsWith(" $it") } ?: return rest
+            rest = rest.removeSuffix(" $ending").trim()
         }
     }
 
